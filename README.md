@@ -75,10 +75,11 @@ and [docs/ci.md](docs/ci.md).
 
 ## From develop to staging
 
-A develop build publishes the image and pins it for New Dev in oan-helm. To release it to staging, run
-**Promote branch** in Actions with `develop to staging` ([promote button](#promote-button)). The staging build then pins
-the same image for staging in oan-helm (only when staging holds exactly the code that image was built from), and
-`oan-helm-staging-commons` delivers it. Nothing is built or pushed for staging.
+A develop build publishes the image and pins it for New Dev in oan-helm. To move it to staging, run **Promote branch**
+in Actions and choose `develop to staging` ([promote button](#promote-button)). The button checks the develop commit and
+moves `staging` directly to that commit, without a pull request or a merge commit. GitHub starts no workflow for the
+move; the commit keeps the green checks it already has. A push to `staging` still starts Jenkins, which pins New Dev's
+image into oan-helm's staging values when the source commit matches; `oan-helm-staging-commons` then delivers it.
 
 ## Branches, environments and promotion
 
@@ -90,9 +91,9 @@ the same image for staging in oan-helm (only when staging holds exactly the code
 
 1. Branch from `develop` (`feat/...`, `fix/...`, `ci/...`, `docs/...`) and open the pull request against `develop`. Merge once the checks are green and the change is reviewed.
 2. The merge builds and delivers to New Dev automatically.
-3. **Promotion:** a maintainer runs **Promote branch** in Actions with `develop to staging` ([promote button](#promote-button)), so `staging` gets exactly the commits New Dev ran. The move of `staging` builds and delivers to staging. The button then raises the patch number in `init.yaml` on `develop`. Staging builds are started only by that move, never by a branch scan.
+3. **Promotion:** in Actions, choose **Promote branch** and `develop to staging`. It moves `staging` directly to the checked `develop` commit, without a pull request or a merge commit, and refuses if `staging` has commits `develop` lacks. GitHub starts no workflow for the move; the commit keeps its green checks from `develop`. A push to `staging` still starts Jenkins, which pins New Dev's image into oan-helm's staging values when the source commit matches. After the move, the button raises the patch version in `init.yaml` on `develop` when it still matches the version promoted to staging, then dispatches `checks.yml` for the version commit.
 4. Never commit to `staging` directly. A fix goes into `develop` first and is promoted.
-5. Release: **Promote branch** with `staging to main` after staging sign-off, then tag.
+5. Release: after staging sign-off, choose **Promote branch** with `staging to main`. It checks the staging commit and moves `main` directly to it, without a pull request or a merge commit; GitHub starts no workflow for the move. Then tag the release.
 
 Requested protection (set by an organisation admin): on `develop` no force push and no deletion, but no required pull request or checks, because the promote button commits the new version there; on `staging` and `main` the commit status `promotion` from GitHub Actions required, no force push and no deletion, but no required pull request, because the promote button moves them directly. The default branch should be `develop`.
 
@@ -105,19 +106,21 @@ Requested protection (set by an organisation admin): on `develop` no force push 
 
 ### Promote button
 
-In Actions, run **Promote branch** and pick `develop to staging` or `staging to main`. It moves the target branch to the
-newest commit of the source branch, without a pull request or a merge commit. It never forces.
+In Actions, run **Promote branch** and choose `develop to staging` or `staging to main`; no pull request number is
+needed. It checks that the source commit is green and moves the target branch directly to that commit, without a pull
+request or a merge commit. It never forces. GitHub starts no workflow for the move, and the moved commit keeps the green
+checks it already has from `develop`.
 
 - It refuses when a check of that commit is missing, running or red, and names it.
 - It refuses when the target branch has commits that the source branch lacks, and lists them. Merge the target branch
   back into the source branch first, with a merge commit.
 - With nothing to promote it says so and ends green. A new version number alone is nothing to promote.
-- After `develop to staging` it raises the patch number in [`init.yaml`](init.yaml) with one commit on `develop` and
-  starts the checks for that commit that a push to `develop` starts (`PUSH_CHECKS` in `promote.yml`; add a new workflow
-  there). A number that already differs from the one on `staging` stays. `staging to main` changes no number.
+- After `develop to staging`, when `init.yaml` still has the version promoted to `staging`, it raises the patch number
+  with one commit on `develop` and dispatches the checks in `PUSH_CHECKS` for that version commit. A number that already
+  differs from the one on `staging` stays. `staging to main` changes no number.
 - It ends red when `staging` moved but the number could not be raised, and says so. Run it again: when `staging` has the
   same number as `develop`, it only raises the number.
 - When all checks are green, and right before the move, it sets the commit status `promotion` on that commit. A rule on
   `staging` and `main` can require this status from GitHub Actions, and forbid force pushes and deletion.
-- The move starts no GitHub workflow that runs on a push. The checks of the commit are the ones it already has.
+- The move starts no GitHub workflow that runs on a push. The checks of the moved commit are the ones it already has.
 - GitHub shows the button only when `promote.yml` is on the default branch.
